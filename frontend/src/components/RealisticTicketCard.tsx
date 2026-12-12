@@ -24,9 +24,9 @@ export const RealisticTicketCard: React.FC<RealisticTicketCardProps> = ({
   const digits = paddedNumber.split('');
 
   const formatLakhs = (amt?: number) => {
-    if (!amt) return '₹1 Crore';
-    if (amt >= 10000000) return `₹${(amt / 10000000).toFixed(0)} Crore`;
-    return `₹${(amt / 100000).toFixed(0)} Lakhs`;
+    if (!amt) return '---';
+    if (amt >= 10000000) return `₹${(amt / 10000000).toFixed(amt % 10000000 === 0 ? 0 : 1)} Crore`;
+    return `₹${(amt / 100000).toFixed(amt % 100000 === 0 ? 0 : 1)} Lakhs`;
   };
 
   return (
@@ -65,10 +65,10 @@ export const RealisticTicketCard: React.FC<RealisticTicketCardProps> = ({
                 {lang === 'en' ? 'OFFICIAL LOTTERY DRAW' : 'ഔദ്യോഗിക നറുക്കെടുപ്പ്'}
               </span>
               <h4 className="text-xl font-black tracking-tight text-slate-900 uppercase">
-                {lotteryName || 'SAMRUDHI'}
+                {lotteryName || 'SELECT DRAW'}
               </h4>
               <div className="text-xs font-bold text-orange-800 font-mono">
-                NO. {drawId || 'SM-71'} &bull; {drawDate || '06/09/2026'}
+                NO. {drawId || '---'} &bull; {drawDate || '---'}
               </div>
             </div>
 

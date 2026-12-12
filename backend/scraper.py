@@ -22,7 +22,11 @@ DEFAULT_HEADERS = {
 }
 
 _FOOTER_STOP_RE = re.compile(
-    r"(?:The\s+prize\s+winners|Sd/-|Next\s+Draw|Directorate\s+of\s+Kerala|Page\s+\d+)",
+    r"(?:The\s+prize\s+winners|Sd/-|Next\s+Draw|Directorate\s+of\s+Kerala)",
+    re.IGNORECASE,
+)
+_PAGE_BANNER_RE = re.compile(
+    r"Page\s+\d+\s*Modernization\s*&\s*IT\s*Software\s*Division[^\n]*",
     re.IGNORECASE,
 )
 
@@ -101,6 +105,8 @@ def parse_pdf_gazette_text(full_text: str) -> Optional[Dict]:
     """Parses extracted text from an official Kerala Lottery PDF gazette into prize tiers."""
     if not full_text or not full_text.strip():
         return None
+
+    full_text = _PAGE_BANNER_RE.sub("\n", full_text)
 
     prizes: List[Dict] = []
     first_prize_winner: Optional[str] = None
@@ -198,12 +204,42 @@ def parse_pdf_gazette_text(full_text: str) -> Optional[Dict]:
         tier_amount = int(m.group(2))
         block_text = _FOOTER_STOP_RE.split(m.group(3), maxsplit=1)[0]
 
-        # Prefer 4-digit suffixes; fall back to 2-digit if tier only contains 2-digit numbers
+        # Bumper lotteries can have full-ticket winners in 4th/5th+ tiers
+        full_tickets = [
+            f"{tm.group(1).upper()} {tm.group(2)}"
+            for tm in re.finditer(r"\b([A-Z]{2})\s*(\d{6})\b", block_text)
+        ]
+        if full_tickets:
+            prizes.append(
+                {
+                    "tier_id": tier_num + 1,
+                    "tier_name": f"{tier_num}th Prize",
+                    "amount": tier_amount,
+                    "match_type": "exact_full",
+                    "numbers": full_tickets,
+                }
+            )
+            continue
+
+        six_digit_nums = re.findall(r"\b\d{6}\b", block_text)
+        if six_digit_nums:
+            prizes.append(
+                {
+                    "tier_id": tier_num + 1,
+                    "tier_name": f"{tier_num}th Prize",
+                    "amount": tier_amount,
+                    "match_type": "exact_number",
+                    "numbers": six_digit_nums,
+                }
+            )
+            continue
+
+        # Standard lower-tier suffix numbers (4 digits)
         numbers = [
             n for n in re.findall(r"\b\d{4}\b", block_text)
             if n not in excluded_years
         ]
-        if not numbers:
+        if not numbers and not re.search(r"\b\d+\)", block_text):
             numbers = re.findall(r"\b\d{2}\b", block_text)
 
         if numbers:

@@ -2,13 +2,13 @@ import argparse
 import json
 from pathlib import Path
 from .scraper import OFFICIAL_PORTAL_URL, sync_official_draws
-from .storage import LOTTERY_TYPES, get_all_draws
+from .storage import LOTTERY_TYPES, get_all_draws, save_all_draws
 
 BASE_DIR = Path(__file__).parent
 FRONTEND_DATA_FILE = BASE_DIR.parent / "frontend" / "src" / "data" / "defaultDraws.ts"
 
 
-def export_frontend_default_draws(max_frontend_draws: int = 12):
+def export_frontend_default_draws(max_frontend_draws: int = 15):
     """Exports stored draws and lottery types to frontend/src/data/defaultDraws.ts."""
     draws = get_all_draws()[:max_frontend_draws]
     lottery_types_payload = [lt.model_dump() for lt in LOTTERY_TYPES]
@@ -28,10 +28,13 @@ def export_frontend_default_draws(max_frontend_draws: int = 12):
 
 
 def sync_real_lottery_data(
-    max_detailed: int = 7,
+    max_detailed: int = 15,
     force_refresh: bool = False,
     allow_insecure_ssl: bool | None = None,
+    replace_existing: bool = False,
 ):
+    if replace_existing:
+        save_all_draws([])
     print("Syncing live draws from statelottery.kerala.gov.in...")
     summary = sync_official_draws(
         max_detailed=max_detailed,
@@ -46,15 +49,16 @@ def sync_real_lottery_data(
         for err in summary["errors"]:
             print(f"  - {err}")
 
-    export_frontend_default_draws()
+    export_frontend_default_draws(max_frontend_draws=max_detailed)
     print(f"Updated {FRONTEND_DATA_FILE}")
     return summary
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Sync official Kerala lottery draws.")
-    parser.add_argument("--max-draws", type=int, default=7, help="Number of recent draws to sync.")
+    parser.add_argument("--max-draws", type=int, default=15, help="Number of recent draws to sync.")
     parser.add_argument("--force", action="store_true", help="Re-download already cached draws.")
+    parser.add_argument("--replace", action="store_true", help="Clear cached draws before syncing.")
     parser.add_argument(
         "--insecure-pdf-ssl",
         action="store_true",
@@ -65,4 +69,5 @@ if __name__ == "__main__":
         max_detailed=args.max_draws,
         force_refresh=args.force,
         allow_insecure_ssl=True if args.insecure_pdf_ssl else None,
+        replace_existing=args.replace,
     )

@@ -168,11 +168,18 @@ def test_pdf_parser_multi_winners_and_footer_filtering():
     assert prizes_by_name["9th Prize"]["numbers"] == ["0041", "9880"]
 
 
-def test_api_check_ticket_rejects_unknown_draw_and_short_number():
+def test_api_check_ticket_rejects_unknown_draw_and_short_number(monkeypatch, sample_draw):
     from fastapi.testclient import TestClient
-    from backend.main import app
+    import backend.main as main_mod
 
-    with TestClient(app) as client:
+    monkeypatch.setattr(main_mod, "init_storage", lambda: None)
+    monkeypatch.setattr(
+        main_mod,
+        "get_draw_by_id",
+        lambda draw_id: sample_draw if draw_id.upper() == "SM-71" else None,
+    )
+
+    with TestClient(main_mod.app) as client:
         r_missing = client.post(
             "/api/check-ticket",
             json={"draw_id": "NOPE-999", "series": "MG", "number": "555248"},
@@ -191,6 +198,31 @@ def test_api_check_ticket_rejects_unknown_draw_and_short_number():
         )
         assert r_ok.status_code == 200
         assert r_ok.json()["is_winner"] is True
+
+
+def test_pdf_parser_handles_bumper_full_ticket_fourth_and_fifth_prizes():
+    from backend.scraper import parse_pdf_gazette_text
+
+    bumper_text = """
+    1st Prize Rs :120000000/- 1) JC 234427 (PALAKKAD)
+    Cons Prize-Rs :100000/- JA 234427 JB 234427
+    2nd Prize Rs :5000000/- 1) JA 400634 (KOLLAM) 2) JB 346893 (KOCHI)
+    3rd Prize Rs :500000/- 1) JA 228134 (PALAKKAD)
+    Page 1Modernization & IT Software Division : Department of State Lotteries28/11/2026 17:44:08
+    4th Prize Rs :300000/- 1) JA 312845 (GURUVAYOOR) 2) JB 663775 (CHERTHALA)
+    5th Prize Rs :200000/- 1) JA 730208 (CHITTUR) 10) JE 576040 (KOLLAM)
+    FOR THE TICKETS ENDING WITH THE FOLLOWING NUMBERS
+    6th Prize-Rs :5000/- 0463 0696 1242
+    """
+    parsed = parse_pdf_gazette_text(bumper_text)
+    assert parsed is not None
+    prizes = {p["tier_name"]: p for p in parsed["prizes"]}
+    assert prizes["4th Prize"]["match_type"] == "exact_full"
+    assert prizes["4th Prize"]["numbers"] == ["JA 312845", "JB 663775"]
+    assert prizes["5th Prize"]["match_type"] == "exact_full"
+    assert prizes["5th Prize"]["numbers"] == ["JA 730208", "JE 576040"]
+    assert prizes["6th Prize"]["match_type"] == "suffix"
+    assert prizes["6th Prize"]["numbers"] == ["0463", "0696", "1242"]
 
 
 def test_cron_sync_requires_secret_and_runs_when_authorized(monkeypatch):

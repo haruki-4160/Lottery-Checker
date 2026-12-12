@@ -132,7 +132,7 @@ export const ResultsExplorer: React.FC<ResultsExplorerProps> = ({ draws, lang })
                   </span>
                 </div>
                 <div className="text-2xl sm:text-3xl font-mono font-black text-white tracking-widest my-2">
-                  {currentDraw.first_prize_winner || 'WA 000000'}
+                  {currentDraw.first_prize_winner || '---'}
                 </div>
               </div>
               <div className="pt-2 border-t border-amber-500/20 text-[11px] text-amber-300/80 font-medium">

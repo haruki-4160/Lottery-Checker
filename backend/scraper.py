@@ -4,8 +4,12 @@ import re
 from typing import Dict, List, Optional, Tuple
 import requests
 from bs4 import BeautifulSoup
-from .models import DrawDetail, PrizeTier
-from .storage import get_all_draws, get_malayalam_name, save_or_update_draw
+try:
+    from .models import DrawDetail, PrizeTier
+    from .storage import get_all_draws, get_malayalam_name, save_or_update_draw
+except ImportError:
+    from models import DrawDetail, PrizeTier
+    from storage import get_all_draws, get_malayalam_name, save_or_update_draw
 
 OFFICIAL_PORTAL_URL = "https://statelottery.kerala.gov.in"
 RESULTS_VIEW_URL = "https://statelottery.kerala.gov.in/index.php/lottery-result-view"

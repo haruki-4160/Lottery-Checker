@@ -1,10 +1,31 @@
 import json
+import os
 from pathlib import Path
-from typing import List, Optional, Dict
-from .models import LotteryTypeInfo, DrawDetail, PrizeTier
+from typing import List, Optional, Tuple
+import requests
+
+try:
+    from .models import LotteryTypeInfo, DrawDetail, PrizeTier
+except ImportError:
+    from models import LotteryTypeInfo, DrawDetail, PrizeTier
 
 STORAGE_DIR = Path(__file__).parent / "data"
 DRAWS_FILE = STORAGE_DIR / "draws.json"
+REDIS_DRAWS_KEY = "kerala_lottery_draws_v1"
+
+_IN_MEMORY_DRAWS: Optional[List[DrawDetail]] = None
+
+
+def _get_redis_credentials() -> Optional[Tuple[str, str]]:
+    url = (os.getenv("UPSTASH_REDIS_REST_URL") or os.getenv("KV_REST_API_URL") or "").strip().rstrip("/")
+    token = (os.getenv("UPSTASH_REDIS_REST_TOKEN") or os.getenv("KV_REST_API_TOKEN") or "").strip()
+    if url and token:
+        return url, token
+    return None
+
+
+def get_storage_mode() -> str:
+    return "upstash_redis" if _get_redis_credentials() else "local_json"
 
 
 LOTTERY_TYPES: List[LotteryTypeInfo] = [
@@ -96,9 +117,15 @@ def get_malayalam_name(lottery_name: str, draw_id: str = "") -> str:
 
 
 def init_storage():
-    STORAGE_DIR.mkdir(parents=True, exist_ok=True)
-    if not DRAWS_FILE.exists():
-        seed_default_draws()
+    if _get_redis_credentials():
+        return
+    try:
+        STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+        if not DRAWS_FILE.exists():
+            seed_default_draws()
+    except OSError:
+        # Read-only serverless filesystem when no external store is configured
+        pass
 
 
 def seed_default_draws():
@@ -527,22 +554,100 @@ def seed_default_draws():
     save_all_draws(sample_draws)
 
 
-def get_all_draws() -> List[DrawDetail]:
-    init_storage()
+def _read_local_draws() -> List[DrawDetail]:
     try:
-        with open(DRAWS_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            draws = [DrawDetail(**d) for d in data]
-            return sorted(draws, key=lambda d: d.draw_date, reverse=True)
+        if DRAWS_FILE.exists():
+            with open(DRAWS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                draws = [DrawDetail(**d) for d in data]
+                return sorted(draws, key=lambda d: d.draw_date, reverse=True)
     except Exception as e:
-        print(f"Error reading draws: {e}")
-        return []
+        print(f"Error reading local draws: {e}")
+    return []
+
+
+def _read_redis_draws() -> Optional[List[DrawDetail]]:
+    creds = _get_redis_credentials()
+    if not creds:
+        return None
+    url, token = creds
+    try:
+        res = requests.get(
+            f"{url}/get/{REDIS_DRAWS_KEY}",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=10,
+        )
+        res.raise_for_status()
+        payload = res.json().get("result")
+        if not payload:
+            return None
+        raw_list = json.loads(payload) if isinstance(payload, str) else payload
+        draws = [DrawDetail(**d) for d in raw_list]
+        return sorted(draws, key=lambda d: d.draw_date, reverse=True)
+    except Exception as e:
+        print(f"Error reading draws from Upstash Redis: {e}")
+        return None
+
+
+def _write_redis_draws(ordered: List[DrawDetail]) -> bool:
+    creds = _get_redis_credentials()
+    if not creds:
+        return False
+    url, token = creds
+    try:
+        serialized = json.dumps([d.model_dump() for d in ordered], ensure_ascii=False)
+        res = requests.post(
+            f"{url}/set/{REDIS_DRAWS_KEY}",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "text/plain; charset=utf-8",
+            },
+            data=serialized.encode("utf-8"),
+            timeout=10,
+        )
+        res.raise_for_status()
+        return True
+    except Exception as e:
+        print(f"Error writing draws to Upstash Redis: {e}")
+        return False
+
+
+def get_all_draws() -> List[DrawDetail]:
+    global _IN_MEMORY_DRAWS
+    if _get_redis_credentials():
+        redis_draws = _read_redis_draws()
+        if redis_draws:
+            return redis_draws
+        # Seed Redis from bundled JSON on first run
+        local_draws = _read_local_draws()
+        if local_draws:
+            _write_redis_draws(local_draws)
+            return local_draws
+
+    init_storage()
+    local_draws = _read_local_draws()
+    if local_draws:
+        return local_draws
+    if _IN_MEMORY_DRAWS is not None:
+        return _IN_MEMORY_DRAWS
+    return []
 
 
 def save_all_draws(draws: List[DrawDetail]):
+    global _IN_MEMORY_DRAWS
     ordered = sorted(draws, key=lambda d: d.draw_date, reverse=True)
-    with open(DRAWS_FILE, "w", encoding="utf-8") as f:
-        json.dump([d.model_dump() for d in ordered], f, indent=2, ensure_ascii=False)
+    _IN_MEMORY_DRAWS = ordered
+
+    if _get_redis_credentials():
+        _write_redis_draws(ordered)
+        return
+
+    try:
+        STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+        with open(DRAWS_FILE, "w", encoding="utf-8") as f:
+            json.dump([d.model_dump() for d in ordered], f, indent=2, ensure_ascii=False)
+    except OSError as e:
+        print(f"Read-only filesystem, kept draws in memory only: {e}")
 
 
 def get_draw_by_id(draw_id: str) -> Optional[DrawDetail]:

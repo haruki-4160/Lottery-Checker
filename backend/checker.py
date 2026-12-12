@@ -1,6 +1,9 @@
 from datetime import datetime
 from typing import List, Optional, Tuple
-from .models import DrawDetail, TicketCheckResponse, WinningTierMatch
+try:
+    from .models import DrawDetail, TicketCheckResponse, WinningTierMatch
+except ImportError:
+    from models import DrawDetail, TicketCheckResponse, WinningTierMatch
 
 
 def normalize_ticket(series: str, number: str) -> Tuple[str, str]:

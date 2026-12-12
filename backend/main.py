@@ -1,23 +1,44 @@
 from contextlib import asynccontextmanager
+import os
 import re
 from typing import List, Optional
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
-from .models import (
-    LotteryTypeInfo,
-    DrawDetail,
-    TicketCheckRequest,
-    TicketCheckResponse,
-)
-from .storage import (
-    LOTTERY_TYPES,
-    get_all_draws,
-    get_draw_by_id,
-    get_latest_draw,
-    init_storage,
-)
-from .checker import verify_ticket, normalize_ticket
-from .scraper import sync_official_draws
+
+try:
+    from .models import (
+        LotteryTypeInfo,
+        DrawDetail,
+        TicketCheckRequest,
+        TicketCheckResponse,
+    )
+    from .storage import (
+        LOTTERY_TYPES,
+        get_all_draws,
+        get_draw_by_id,
+        get_latest_draw,
+        get_storage_mode,
+        init_storage,
+    )
+    from .checker import verify_ticket, normalize_ticket
+    from .scraper import sync_official_draws
+except ImportError:
+    from models import (
+        LotteryTypeInfo,
+        DrawDetail,
+        TicketCheckRequest,
+        TicketCheckResponse,
+    )
+    from storage import (
+        LOTTERY_TYPES,
+        get_all_draws,
+        get_draw_by_id,
+        get_latest_draw,
+        get_storage_mode,
+        init_storage,
+    )
+    from checker import verify_ticket, normalize_ticket
+    from scraper import sync_official_draws
 
 
 @asynccontextmanager
@@ -44,10 +65,12 @@ app.add_middleware(
 
 
 @app.get("/")
+@app.get("/api")
 def read_root():
     return {
         "service": "Kerala Lottery Checker API",
         "status": "online",
+        "storage": get_storage_mode(),
         "endpoints": [
             "/api/lotteries",
             "/api/draws",
@@ -55,6 +78,7 @@ def read_root():
             "/api/draws/{draw_id}",
             "/api/check-ticket",
             "/api/sync-results",
+            "/api/cron/sync-results",
         ],
     }
 
@@ -134,6 +158,29 @@ def check_ticket(req: TicketCheckRequest):
 def sync_results(max_draws: int = Query(7, ge=1, le=20), force: bool = Query(False)):
     """Trigger scraper to fetch fresh official results from statelottery.kerala.gov.in."""
     return sync_official_draws(max_detailed=max_draws, force_refresh=force)
+
+
+@app.get("/api/cron/sync-results")
+def cron_sync_results(authorization: Optional[str] = Header(None)):
+    """
+    Daily scheduled sync endpoint triggered by Vercel Schedules.
+    Requires CRON_SECRET Authorization Bearer header.
+    """
+    cron_secret = os.getenv("CRON_SECRET", "").strip()
+    if not cron_secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="CRON_SECRET is not configured on the server.",
+        )
+    if authorization != f"Bearer {cron_secret}":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized cron request.",
+        )
+
+    result = sync_official_draws(max_detailed=7, force_refresh=False)
+    result["storage"] = get_storage_mode()
+    return result
 
 
 if __name__ == "__main__":

@@ -44,6 +44,12 @@ Use the **Sync Latest Results** button in the web UI (when running the FastAPI b
 ```
 If the government PDF host (`result.keralalotteries.com`) has an expired TLS certificate, you can opt in explicitly with `KERALA_LOTTERY_INSECURE_PDF_SSL=1` or `--insecure-pdf-ssl`.
 
+### 3. Deploying Full-Stack on Vercel (Services + Upstash Redis + Daily Schedule)
+`vercel.json` is configured with **Vercel Services** (frontend + FastAPI backend) and a daily **Vercel Schedule** (`0 17 * * *` `Asia/Kolkata` -> `/api/cron/sync-results`).
+1. Connect **Upstash Redis** from the Vercel Marketplace so `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are injected (without Redis, Vercel falls back to read-only bundled JSON).
+2. Add `CRON_SECRET` in Vercel Project **Settings -> Environment Variables** (used to authenticate `/api/cron/sync-results`).
+3. Optional: add `KERALA_LOTTERY_INSECURE_PDF_SSL=1` if `result.keralalotteries.com`'s TLS certificate is expired.
+
 #### Frontend (React + Vite + Tailwind CSS):
 ```bash
 cd frontend

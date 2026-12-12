@@ -16,6 +16,13 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   onClose,
   lang,
 }) => {
+  let sourceHost = 'statelottery.kerala.gov.in';
+  try {
+    sourceHost = new URL(pdfUrl).hostname;
+  } catch {
+    // Keep default host label
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-xs animate-in fade-in duration-150">
       <div className="relative w-full max-w-4xl h-[90vh] bg-[#14171e] border-3 border-orange-500/50 rounded-2xl overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.8)] flex flex-col">
@@ -68,7 +75,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
         <div className="px-4 py-2 bg-[#0d0f14] border-b border-orange-500/20 flex items-center justify-between text-xs text-slate-400">
           <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
             <ShieldCheck className="w-4 h-4" />
-            <span>Direct Govt Server: result.keralalotteries.com</span>
+            <span>Direct Govt Server: {sourceHost}</span>
           </div>
           <a
             href="https://statelottery.kerala.gov.in"

@@ -66,11 +66,9 @@ export const UploadScanner: React.FC<UploadScannerProps> = ({
 
       if (result.series && result.number) {
         setDetectedData(result);
-        onTicketDetected(result);
       } else if (result.number) {
-        const partial = { series: result.series || 'WA', number: result.number, drawCode: result.drawCode };
+        const partial = { series: undefined, number: result.number, drawCode: result.drawCode };
         setDetectedData(partial);
-        onTicketDetected(partial);
       } else {
         setErrorMsg(
           lang === 'en'
@@ -206,7 +204,7 @@ export const UploadScanner: React.FC<UploadScannerProps> = ({
                 </span>
               </div>
               <button
-                onClick={onClose}
+                onClick={() => onTicketDetected(detectedData)}
                 className="w-full mt-2 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition-colors cursor-pointer"
               >
                 {lang === 'en' ? 'Apply to Checker' : 'പരിശോധനയിലേക്ക് മാറ്റുക'}

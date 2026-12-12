@@ -34,10 +34,13 @@ export const TicketChecker: React.FC<TicketCheckerProps> = ({
   const [checkResult, setCheckResult] = useState<TicketCheckResponse | null>(null);
   const [viewingPdf, setViewingPdf] = useState<{ url: string; drawId: string; name: string } | null>(null);
 
-  const activeDraw = draws.find((d) => d.draw_id === selectedDrawId) || latestDraw || draws[0];
+  const effectiveDrawId = draws.some((d) => d.draw_id === selectedDrawId)
+    ? selectedDrawId
+    : (latestDraw?.draw_id || draws[0]?.draw_id || '');
+  const activeDraw = draws.find((d) => d.draw_id === effectiveDrawId) || latestDraw || draws[0];
 
   const handleSeriesChange = (val: string) => {
-    const clean = val.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+    const clean = val.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
     setSeries(clean);
     setErrorMsg('');
   };
@@ -54,13 +57,15 @@ export const TicketChecker: React.FC<TicketCheckerProps> = ({
     setErrorMsg('');
   };
 
-  const handleCheck = async (s = series, n = number, drawId = selectedDrawId) => {
-    if (!s.trim()) {
-      setErrorMsg(lang === 'en' ? 'Please enter a 2-letter series code (e.g. MG).' : 'സീരീസ് നൽകുക (ഉദാ: MG).');
+  const handleCheck = async (s = series, n = number, drawId = effectiveDrawId) => {
+    const cleanSeries = s.trim().toUpperCase();
+    const cleanNum = n.trim();
+    if (!/^[A-Z]{2}$/.test(cleanSeries)) {
+      setErrorMsg(lang === 'en' ? 'Please enter a valid 2-letter series code (e.g. MG).' : '2 അക്ഷരമുള്ള സീരീസ് നൽകുക (ഉദാ: MG).');
       return;
     }
-    if (!n.trim() || n.length < 4) {
-      setErrorMsg(lang === 'en' ? 'Please enter a 6-digit ticket number.' : '6 അക്ക ടിക്കറ്റ് നമ്പർ നൽകുക.');
+    if (!/^\d{6}$/.test(cleanNum)) {
+      setErrorMsg(lang === 'en' ? 'Please enter a valid 6-digit ticket number.' : '6 അക്ക ടിക്കറ്റ് നമ്പർ നൽകുക.');
       return;
     }
 
@@ -70,8 +75,8 @@ export const TicketChecker: React.FC<TicketCheckerProps> = ({
     try {
       const response = await checkTicketAPI({
         draw_id: drawId || undefined,
-        series: s,
-        number: n,
+        series: cleanSeries,
+        number: cleanNum,
       });
       setCheckResult(response);
     } catch (err: any) {
@@ -82,22 +87,50 @@ export const TicketChecker: React.FC<TicketCheckerProps> = ({
   };
 
   const handleDetectedTicket = (data: { series?: string; number?: string; drawCode?: string }) => {
-    if (data.series) setSeries(data.series.toUpperCase());
-    if (data.number) setNumber(data.number);
+    if (data.series) setSeries(data.series.toUpperCase().slice(0, 2));
+    if (data.number) setNumber(data.number.slice(0, 6));
+    let targetDrawId = selectedDrawId;
     if (data.drawCode) {
       const matchingDraw = draws.find((d) => d.draw_id.toUpperCase() === data.drawCode?.toUpperCase());
       if (matchingDraw) {
         setSelectedDrawId(matchingDraw.draw_id);
+        targetDrawId = matchingDraw.draw_id;
       }
     }
     setShowCamera(false);
     setShowUpload(false);
-    if (data.series && data.number) {
-      handleCheck(data.series, data.number, data.drawCode || selectedDrawId);
+    if (data.series && data.series.length === 2 && data.number && data.number.length === 6) {
+      handleCheck(data.series, data.number, targetDrawId);
+    } else if (data.number) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Ticket number detected, but the 2-letter series could not be read. Please enter the series code manually.'
+          : 'ടിക്കറ്റ് നമ്പർ ലഭിച്ചു; 2 അക്ഷരമുള്ള സീരീസ് ദയവായി ടൈപ്പ് ചെയ്യുക.'
+      );
     }
   };
 
-  // Quick sample testers
+  // Quick sample testers derived dynamically from activeDraw
+  const sampleDraw = activeDraw || draws[0];
+  const sampleFirstWinner = sampleDraw?.first_prize_winner?.split(/\s+/) || [];
+  const sampleFirstSeries = sampleFirstWinner[0] || 'MG';
+  const sampleFirstNum = sampleFirstWinner[1] || '555248';
+  const sampleConsolationSeries = sampleFirstSeries.startsWith('M')
+    ? (sampleFirstSeries === 'MA' ? 'MB' : 'MA')
+    : `${sampleFirstSeries[0] || 'W'}${sampleFirstSeries[1] === 'A' ? 'B' : 'A'}`;
+  const sampleSecondTier = sampleDraw?.prizes.find((p) => p.tier_id === 3);
+  const sampleSecondParts = (sampleSecondTier?.numbers[0] || 'MB 562200').split(/\s+/);
+  const sampleFourthTier = sampleDraw?.prizes.find((p) => p.match_type === 'suffix');
+  const sampleFourthSuffix = sampleFourthTier?.numbers[0] || '0140';
+  const sampleFourthNum = sampleFourthSuffix.padStart(6, '0');
+
+  const formatShortPrize = (amount?: number) => {
+    if (!amount) return '';
+    if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(amount % 10000000 === 0 ? 0 : 1)} Crore`;
+    if (amount >= 100000) return `₹${(amount / 100000).toFixed(amount % 100000 === 0 ? 0 : 1)} Lakhs`;
+    return `₹${amount.toLocaleString('en-IN')}`;
+  };
+
   const loadSample = (s: string, n: string, drawId: string) => {
     setSeries(s);
     setNumber(n);
@@ -210,7 +243,7 @@ export const TicketChecker: React.FC<TicketCheckerProps> = ({
             {lang === 'en' ? 'Select Draw / Lottery' : 'ലോട്ടറി തിരഞ്ഞെടുക്കുക'}
           </label>
           <select
-            value={selectedDrawId}
+            value={effectiveDrawId}
             onChange={(e) => setSelectedDrawId(e.target.value)}
             className="w-full px-4 py-3 bg-[#0c0e12] border-2 border-orange-500/40 rounded-xl text-slate-100 text-sm font-bold focus:outline-none focus:border-orange-500 transition-colors shadow-inner"
           >
@@ -263,7 +296,7 @@ export const TicketChecker: React.FC<TicketCheckerProps> = ({
               value={series}
               onChange={(e) => handleSeriesChange(e.target.value)}
               placeholder="MG"
-              maxLength={3}
+              maxLength={2}
               className="w-full px-4 py-3.5 bg-[#0c0e12] border-2 border-orange-500/40 rounded-xl text-orange-400 font-mono font-black text-2xl tracking-widest text-center focus:outline-none focus:border-orange-500 transition-colors uppercase placeholder-slate-600 shadow-inner"
             />
           </div>
@@ -324,73 +357,81 @@ export const TicketChecker: React.FC<TicketCheckerProps> = ({
 
       </div>
 
-      {/* 5. Real Today's Winning Test Samples */}
-      <div className="bg-[#14171e] border-2 border-orange-500/20 rounded-2xl p-5 space-y-3 shadow-lg">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-300">
-            <Dices className="w-4 h-4 text-orange-400" />
-            <span>
-              {lang === 'en'
-                ? "Test Real Winning Numbers (Today's Official Draw SM-71)"
-                : 'യഥാർത്ഥ വിജയിച്ച നമ്പറുകൾ ടെസ്റ്റ് ചെയ്യുക (SM-71)'}
-            </span>
+      {/* 5. Dynamic Winning Test Samples for Selected Draw */}
+      {sampleDraw && (
+        <div className="bg-[#14171e] border-2 border-orange-500/20 rounded-2xl p-5 space-y-3 shadow-lg">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-300">
+              <Dices className="w-4 h-4 text-orange-400" />
+              <span>
+                {lang === 'en'
+                  ? `Test Sample Winning Numbers (${sampleDraw.draw_id})`
+                  : `വിജയിച്ച നമ്പറുകൾ ടെസ്റ്റ് ചെയ്യുക (${sampleDraw.draw_id})`}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
+            <button
+              onClick={() => loadSample(sampleFirstSeries, sampleFirstNum, sampleDraw.draw_id)}
+              className="p-3 rounded-xl bg-[#0d0f14] hover:bg-[#1a1d26] border-2 border-orange-500/40 hover:border-orange-400 text-left transition-all group cursor-pointer shadow-xs"
+            >
+              <div className="text-[11px] font-black text-orange-400 flex items-center gap-1">
+                <Award className="w-3.5 h-3.5" />
+                {lang === 'en' ? '1st Prize Winner' : 'ഒന്നാം സമ്മാനം'}
+              </div>
+              <div className="font-mono font-black text-white text-xs mt-1">
+                {sampleFirstSeries} {sampleFirstNum} &bull; {formatShortPrize(sampleDraw.prizes[0]?.amount)}
+              </div>
+            </button>
+
+            <button
+              onClick={() => loadSample(sampleConsolationSeries, sampleFirstNum, sampleDraw.draw_id)}
+              className="p-3 rounded-xl bg-[#0d0f14] hover:bg-[#1a1d26] border-2 border-orange-500/40 hover:border-orange-400 text-left transition-all group cursor-pointer shadow-xs"
+            >
+              <div className="text-[11px] font-black text-emerald-400 flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5" />
+                {lang === 'en' ? 'Consolation Prize' : 'സമാശ്വാസ സമ്മാനം'}
+              </div>
+              <div className="font-mono font-black text-white text-xs mt-1">
+                {sampleConsolationSeries} {sampleFirstNum} &bull; {formatShortPrize(sampleDraw.prizes.find((p) => p.match_type === 'consolation')?.amount || 5000)}
+              </div>
+            </button>
+
+            <button
+              onClick={() =>
+                loadSample(
+                  sampleSecondParts[0] || sampleFirstSeries,
+                  sampleSecondParts[1] || sampleFirstNum,
+                  sampleDraw.draw_id
+                )
+              }
+              className="p-3 rounded-xl bg-[#0d0f14] hover:bg-[#1a1d26] border-2 border-orange-500/40 hover:border-orange-400 text-left transition-all group cursor-pointer shadow-xs"
+            >
+              <div className="text-[11px] font-black text-purple-400 flex items-center gap-1">
+                <Award className="w-3.5 h-3.5" />
+                {lang === 'en' ? '2nd Prize Winner' : 'രണ്ടാം സമ്മാനം'}
+              </div>
+              <div className="font-mono font-black text-white text-xs mt-1">
+                {sampleSecondTier?.numbers[0] || `${sampleFirstSeries} ${sampleFirstNum}`} &bull; {formatShortPrize(sampleSecondTier?.amount)}
+              </div>
+            </button>
+
+            <button
+              onClick={() => loadSample(sampleFirstSeries, sampleFourthNum, sampleDraw.draw_id)}
+              className="p-3 rounded-xl bg-[#0d0f14] hover:bg-[#1a1d26] border-2 border-orange-500/40 hover:border-orange-400 text-left transition-all group cursor-pointer shadow-xs"
+            >
+              <div className="text-[11px] font-black text-blue-400 flex items-center gap-1">
+                <Zap className="w-3.5 h-3.5" />
+                {lang === 'en' ? `${sampleFourthTier?.tier_name || '4th Prize'} Suffix` : 'സഫിക്സ് സമ്മാനം'}
+              </div>
+              <div className="font-mono font-black text-white text-xs mt-1">
+                {sampleFirstSeries} {sampleFourthNum} &bull; {formatShortPrize(sampleFourthTier?.amount)}
+              </div>
+            </button>
           </div>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5">
-          <button
-            onClick={() => loadSample('MG', '555248', 'SM-71')}
-            className="p-3 rounded-xl bg-[#0d0f14] hover:bg-[#1a1d26] border-2 border-orange-500/40 hover:border-orange-400 text-left transition-all group cursor-pointer shadow-xs"
-          >
-            <div className="text-[11px] font-black text-orange-400 flex items-center gap-1">
-              <Award className="w-3.5 h-3.5" />
-              {lang === 'en' ? '1st Prize Winner' : 'ഒന്നാം സമ്മാനം'}
-            </div>
-            <div className="font-mono font-black text-white text-xs mt-1">
-              MG 555248 &bull; ₹1 Crore
-            </div>
-          </button>
-
-          <button
-            onClick={() => loadSample('MA', '555248', 'SM-71')}
-            className="p-3 rounded-xl bg-[#0d0f14] hover:bg-[#1a1d26] border-2 border-orange-500/40 hover:border-orange-400 text-left transition-all group cursor-pointer shadow-xs"
-          >
-            <div className="text-[11px] font-black text-emerald-400 flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5" />
-              {lang === 'en' ? 'Consolation Prize' : 'സമാശ്വാസ സമ്മാനം'}
-            </div>
-            <div className="font-mono font-black text-white text-xs mt-1">
-              MA 555248 &bull; ₹5,000
-            </div>
-          </button>
-
-          <button
-            onClick={() => loadSample('MB', '562200', 'SM-71')}
-            className="p-3 rounded-xl bg-[#0d0f14] hover:bg-[#1a1d26] border-2 border-orange-500/40 hover:border-orange-400 text-left transition-all group cursor-pointer shadow-xs"
-          >
-            <div className="text-[11px] font-black text-purple-400 flex items-center gap-1">
-              <Award className="w-3.5 h-3.5" />
-              {lang === 'en' ? '2nd Prize Winner' : 'രണ്ടാം സമ്മാനം'}
-            </div>
-            <div className="font-mono font-black text-white text-xs mt-1">
-              MB 562200 &bull; ₹25 Lakhs
-            </div>
-          </button>
-
-          <button
-            onClick={() => loadSample('MD', '000140', 'SM-71')}
-            className="p-3 rounded-xl bg-[#0d0f14] hover:bg-[#1a1d26] border-2 border-orange-500/40 hover:border-orange-400 text-left transition-all group cursor-pointer shadow-xs"
-          >
-            <div className="text-[11px] font-black text-blue-400 flex items-center gap-1">
-              <Zap className="w-3.5 h-3.5" />
-              {lang === 'en' ? '4th Prize Suffix' : 'നാലാം സമ്മാനം'}
-            </div>
-            <div className="font-mono font-black text-white text-xs mt-1">
-              MD 000140 &bull; ₹5,000
-            </div>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Modals */}
       {showCamera && (

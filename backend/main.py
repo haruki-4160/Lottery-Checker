@@ -1,41 +1,46 @@
+from contextlib import asynccontextmanager
+import re
+from typing import List, Optional
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List, Optional
 from .models import (
     LotteryTypeInfo,
     DrawDetail,
     TicketCheckRequest,
-    TicketCheckResponse
+    TicketCheckResponse,
 )
 from .storage import (
     LOTTERY_TYPES,
     get_all_draws,
     get_draw_by_id,
     get_latest_draw,
-    init_storage
+    init_storage,
 )
 from .checker import verify_ticket, normalize_ticket
-from .scraper import fetch_latest_official_draw
+from .scraper import sync_official_draws
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_storage()
+    yield
+
 
 app = FastAPI(
     title="Kerala Lottery Checker API",
     description="API for checking Kerala lottery tickets, draw results, and live OCR/Barcode scanning integration",
-    version="1.0.0"
+    version="1.1.0",
+    lifespan=lifespan,
 )
 
-# Enable CORS for frontend Vite dev server (usually localhost:5173) and any origin
+# Enable CORS for frontend Vite dev server and deployed web clients
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-def startup():
-    init_storage()
 
 
 @app.get("/")
@@ -48,8 +53,9 @@ def read_root():
             "/api/draws",
             "/api/draws/latest",
             "/api/draws/{draw_id}",
-            "/api/check-ticket"
-        ]
+            "/api/check-ticket",
+            "/api/sync-results",
+        ],
     }
 
 
@@ -77,7 +83,7 @@ def latest_draw():
 
 @app.get("/api/draws/{draw_id}", response_model=DrawDetail)
 def draw_by_id(draw_id: str):
-    """Fetches details and winning numbers for a specific draw code (e.g. W-780, SS-430)."""
+    """Fetches details and winning numbers for a specific draw code (e.g. SK-81, SS-549)."""
     draw = get_draw_by_id(draw_id)
     if not draw:
         raise HTTPException(status_code=404, detail=f"Draw '{draw_id}' not found.")
@@ -87,52 +93,47 @@ def draw_by_id(draw_id: str):
 @app.post("/api/check-ticket", response_model=TicketCheckResponse)
 def check_ticket(req: TicketCheckRequest):
     """
-    Checks a ticket series (e.g. 'WA') and 6-digit number (e.g. '123456')
-    against the requested draw (or defaults to the latest draw).
+    Checks a ticket series (e.g. 'MG') and 6-digit number (e.g. '555248')
+    against the requested draw (or defaults to the latest draw when none is specified).
     """
     draw: Optional[DrawDetail] = None
 
     if req.draw_id:
         draw = get_draw_by_id(req.draw_id)
         if not draw:
-            # Try searching by lottery name and date if draw_id failed
-            all_draws = get_all_draws()
-            for d in all_draws:
-                if req.draw_id.lower() in d.draw_id.lower():
-                    draw = d
-                    break
-    
-    if not draw and req.lottery_name:
+            raise HTTPException(status_code=404, detail=f"Draw '{req.draw_id}' not found.")
+    elif req.lottery_name:
         all_draws = get_all_draws()
         for d in all_draws:
-            if req.lottery_name.lower() in d.lottery_name.lower():
+            if req.lottery_name.strip().lower() in d.lottery_name.lower():
                 draw = d
                 break
-
-    if not draw:
+        if not draw:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No draw found for lottery '{req.lottery_name}'.",
+            )
+    else:
         draw = get_latest_draw()
 
     if not draw:
         raise HTTPException(status_code=404, detail="No matching lottery draw found to check against.")
 
-    # Validate number format
-    norm_series, norm_num = normalize_ticket(req.series, req.number)
-    if len(norm_num) != 6:
-        raise HTTPException(status_code=400, detail="Ticket number must contain 6 numeric digits.")
+    raw_series = req.series.strip().upper()
+    raw_digits = re.sub(r"\s+", "", req.number.strip())
+    if not re.fullmatch(r"[A-Z]{2}", raw_series):
+        raise HTTPException(status_code=400, detail="Series code must be exactly 2 letters (e.g. MG).")
+    if not re.fullmatch(r"\d{6}", raw_digits):
+        raise HTTPException(status_code=400, detail="Ticket number must contain exactly 6 numeric digits.")
 
-    result = verify_ticket(draw, norm_series, norm_num)
-    return result
+    norm_series, norm_num = normalize_ticket(raw_series, raw_digits)
+    return verify_ticket(draw, norm_series, norm_num)
 
 
 @app.post("/api/sync-results")
-def sync_results():
-    """Trigger background scraper to fetch fresh official results."""
-    fetched = fetch_latest_official_draw()
-    return {
-        "status": "sync_completed",
-        "new_draw_added": fetched is not None,
-        "detail": fetched.draw_id if fetched else "No new draw or portal offline"
-    }
+def sync_results(max_draws: int = Query(7, ge=1, le=20), force: bool = Query(False)):
+    """Trigger scraper to fetch fresh official results from statelottery.kerala.gov.in."""
+    return sync_official_draws(max_detailed=max_draws, force_refresh=force)
 
 
 if __name__ == "__main__":

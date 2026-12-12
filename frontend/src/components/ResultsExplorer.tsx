@@ -13,7 +13,10 @@ export const ResultsExplorer: React.FC<ResultsExplorerProps> = ({ draws, lang })
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewingPdf, setViewingPdf] = useState<{ url: string; drawId: string; name: string } | null>(null);
 
-  const currentDraw = draws.find((d) => d.draw_id === selectedDrawId) || draws[0];
+  const effectiveDrawId = draws.some((d) => d.draw_id === selectedDrawId)
+    ? selectedDrawId
+    : (draws[0]?.draw_id || '');
+  const currentDraw = draws.find((d) => d.draw_id === effectiveDrawId) || draws[0];
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -81,7 +84,7 @@ export const ResultsExplorer: React.FC<ResultsExplorerProps> = ({ draws, lang })
         {/* Draw Dropdown & PDF Button */}
         <div className="flex flex-wrap items-center gap-2.5">
           <select
-            value={selectedDrawId}
+            value={effectiveDrawId}
             onChange={(e) => setSelectedDrawId(e.target.value)}
             className="px-4 py-2.5 bg-[#0c0e12] border-2 border-orange-500/40 rounded-xl text-slate-100 text-sm font-bold focus:outline-none focus:border-orange-500 transition-colors shadow-inner"
           >
@@ -151,7 +154,7 @@ export const ResultsExplorer: React.FC<ResultsExplorerProps> = ({ draws, lang })
                   </span>
                 </div>
                 <div className="text-xl sm:text-2xl font-mono font-black text-slate-100 tracking-widest my-2">
-                  {secondPrize?.numbers[0] || '---'}
+                  {secondPrize?.numbers.length ? secondPrize.numbers.join(', ') : '---'}
                 </div>
               </div>
               <div className="pt-2 border-t border-slate-800 text-[11px] text-slate-400 font-medium">
@@ -173,7 +176,7 @@ export const ResultsExplorer: React.FC<ResultsExplorerProps> = ({ draws, lang })
                   </span>
                 </div>
                 <div className="text-xl sm:text-2xl font-mono font-black text-slate-100 tracking-widest my-2">
-                  {thirdPrize?.numbers[0] || '---'}
+                  {thirdPrize?.numbers.length ? thirdPrize.numbers.join(', ') : '---'}
                 </div>
               </div>
               <div className="pt-2 border-t border-orange-900/40 text-[11px] text-orange-300/80 font-medium">

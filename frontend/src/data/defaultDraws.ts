@@ -3,12 +3,12 @@ import type { DrawDetail, LotteryTypeInfo } from '../types';
 export const OFFICIAL_GOVT_PORTAL = "https://statelottery.kerala.gov.in";
 
 export const DEFAULT_LOTTERY_TYPES: LotteryTypeInfo[] = [
-  { code: 'W', name: 'Win-Win', malayalam_name: 'വിൻ-വിൻ', draw_day: 'Monday', series_prefix: 'W', first_prize_amount: 7500000, ticket_price: 40 },
-  { code: 'SS', name: 'Sthree Sakthi', malayalam_name: 'സ്ത്രീ ശക്തി', draw_day: 'Tuesday', series_prefix: 'S', first_prize_amount: 7500000, ticket_price: 40 },
-  { code: 'FF', name: 'Fifty-Fifty', malayalam_name: 'ഫിഫ്റ്റി-ഫിഫ്റ്റി', draw_day: 'Wednesday', series_prefix: 'F', first_prize_amount: 10000000, ticket_price: 50 },
-  { code: 'KN', name: 'Karunya Plus', malayalam_name: 'കാരുണ്യ പ്ലസ്', draw_day: 'Thursday', series_prefix: 'K', first_prize_amount: 8000000, ticket_price: 40 },
-  { code: 'SK', name: 'Suvarna Keralam', malayalam_name: 'സുവർണ്ണ കേരളം', draw_day: 'Friday', series_prefix: 'S', first_prize_amount: 7000000, ticket_price: 40 },
-  { code: 'KR', name: 'Karunya', malayalam_name: 'കാരുണ്യ', draw_day: 'Saturday', series_prefix: 'K', first_prize_amount: 8000000, ticket_price: 40 },
+  { code: 'BT', name: 'Bhagyathara', malayalam_name: 'ഭാഗ്യതാര', draw_day: 'Monday', series_prefix: 'B', first_prize_amount: 10000000, ticket_price: 50 },
+  { code: 'SS', name: 'Sthree Sakthi', malayalam_name: 'സ്ത്രീ ശക്തി', draw_day: 'Tuesday', series_prefix: 'S', first_prize_amount: 10000000, ticket_price: 50 },
+  { code: 'DL', name: 'Dhanalekshmi', malayalam_name: 'ധനലക്ഷ്മി', draw_day: 'Wednesday', series_prefix: 'D', first_prize_amount: 10000000, ticket_price: 50 },
+  { code: 'KN', name: 'Karunya Plus', malayalam_name: 'കാരുണ്യ പ്ലസ്', draw_day: 'Thursday', series_prefix: 'K', first_prize_amount: 10000000, ticket_price: 50 },
+  { code: 'SK', name: 'Suvarna Keralam', malayalam_name: 'സുവർണ്ണ കേരളം', draw_day: 'Friday', series_prefix: 'S', first_prize_amount: 10000000, ticket_price: 50 },
+  { code: 'KR', name: 'Karunya', malayalam_name: 'കാരുണ്യ', draw_day: 'Saturday', series_prefix: 'K', first_prize_amount: 10000000, ticket_price: 50 },
   { code: 'SM', name: 'Samrudhi', malayalam_name: 'സമൃദ്ധി', draw_day: 'Sunday', series_prefix: 'M', first_prize_amount: 10000000, ticket_price: 50 },
   { code: 'BR', name: 'Thiruvonam Bumper', malayalam_name: 'തിരുവോണം ബമ്പർ', draw_day: 'Seasonal Bumper', series_prefix: 'T', first_prize_amount: 250000000, ticket_price: 500 }
 ];

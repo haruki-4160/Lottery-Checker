@@ -37,8 +37,8 @@ class TicketCheckRequest(BaseModel):
     draw_id: Optional[str] = None  # If None, checks against the latest draw
     lottery_name: Optional[str] = None
     draw_date: Optional[str] = None
-    series: str = Field(..., min_length=1, max_length=3, description="2-letter series code, e.g. 'WA'")
-    number: str = Field(..., min_length=4, max_length=6, description="6-digit ticket number, e.g. '654321'")
+    series: str = Field(..., min_length=2, max_length=2, description="2-letter series code, e.g. 'WA'")
+    number: str = Field(..., min_length=6, max_length=6, description="6-digit ticket number, e.g. '654321'")
 
 
 class WinningTierMatch(BaseModel):

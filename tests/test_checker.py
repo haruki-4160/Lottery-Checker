@@ -113,3 +113,82 @@ def test_no_match(sample_draw):
     assert res.is_winner is False
     assert res.total_prize_amount == 0
     assert len(res.winning_tiers) == 0
+
+
+def test_consolation_rejects_foreign_series(sample_draw):
+    # SM-71 uses M* series; ZZ 555248 must not win consolation
+    res = verify_ticket(sample_draw, "ZZ", "555248")
+    assert not any(w.tier_name == "Consolation Prize" for w in res.winning_tiers)
+
+
+def test_two_digit_suffix_when_explicit_suffix_tier():
+    draw = DrawDetail(
+        draw_id="BR-99",
+        lottery_name="THIRUVONAM BUMPER",
+        malayalam_name="തിരുവോണം ബമ്പർ",
+        draw_date="2026-09-20",
+        draw_number=99,
+        first_prize_winner="TE 230620",
+        consolation_number="230620",
+        prizes=[
+            PrizeTier(
+                tier_id=10,
+                tier_name="9th Prize",
+                amount=500,
+                match_type="suffix",
+                numbers=["03", "92"],
+            )
+        ],
+    )
+    res = verify_ticket(draw, "TA", "123492")
+    assert res.is_winner is True
+    assert res.total_prize_amount == 500
+
+
+def test_pdf_parser_multi_winners_and_footer_filtering():
+    from backend.scraper import parse_pdf_gazette_text
+
+    sample_text = """
+    1st Prize Rs :10000000/- 1) MG 555248 (PATTAMBI)
+    Cons Prize-Rs :5000/- MA 555248 MB 555248
+    2nd Prize Rs :2500000/- 1) MB 562200 (KOZHIKKODE) 2) MC 111222 (KOCHI)
+    3rd Prize Rs :500000/- 1) MD 196675 (ERNAKULAM) 2) ME 654321 (THRISSUR)
+    4th Prize-Rs :5000/- 0140 0694 1186
+    9th Prize-Rs :100/- 0041 9880
+    The prize winners are advised to verify the winning numbers with the results
+    Phone: 0471 2305230 Page 1 of 1
+    """
+    parsed = parse_pdf_gazette_text(sample_text)
+    assert parsed is not None
+    assert parsed["first_prize_winner"] == "MG 555248"
+    prizes_by_name = {p["tier_name"]: p for p in parsed["prizes"]}
+    assert prizes_by_name["2nd Prize"]["numbers"] == ["MB 562200", "MC 111222"]
+    assert prizes_by_name["3rd Prize"]["numbers"] == ["MD 196675", "ME 654321"]
+    # Footer phone prefix 0471 must NOT be parsed as a 9th prize suffix
+    assert prizes_by_name["9th Prize"]["numbers"] == ["0041", "9880"]
+
+
+def test_api_check_ticket_rejects_unknown_draw_and_short_number():
+    from fastapi.testclient import TestClient
+    from backend.main import app
+
+    with TestClient(app) as client:
+        r_missing = client.post(
+            "/api/check-ticket",
+            json={"draw_id": "NOPE-999", "series": "MG", "number": "555248"},
+        )
+        assert r_missing.status_code == 404
+
+        r_short = client.post(
+            "/api/check-ticket",
+            json={"draw_id": "SM-71", "series": "MG", "number": "12345"},
+        )
+        assert r_short.status_code == 422
+
+        r_ok = client.post(
+            "/api/check-ticket",
+            json={"draw_id": "SM-71", "series": "MG", "number": "555248"},
+        )
+        assert r_ok.status_code == 200
+        assert r_ok.json()["is_winner"] is True
+

@@ -9,13 +9,13 @@ DRAWS_FILE = STORAGE_DIR / "draws.json"
 
 LOTTERY_TYPES: List[LotteryTypeInfo] = [
     LotteryTypeInfo(
-        code="W",
-        name="Win-Win",
-        malayalam_name="വിൻ-വിൻ",
+        code="BT",
+        name="Bhagyathara",
+        malayalam_name="ഭാഗ്യതാര",
         draw_day="Monday",
-        series_prefix="W",
-        first_prize_amount=7500000,
-        ticket_price=40
+        series_prefix="B",
+        first_prize_amount=10000000,
+        ticket_price=50
     ),
     LotteryTypeInfo(
         code="SS",
@@ -23,15 +23,15 @@ LOTTERY_TYPES: List[LotteryTypeInfo] = [
         malayalam_name="സ്ത്രീ ശക്തി",
         draw_day="Tuesday",
         series_prefix="S",
-        first_prize_amount=7500000,
-        ticket_price=40
+        first_prize_amount=10000000,
+        ticket_price=50
     ),
     LotteryTypeInfo(
-        code="FF",
-        name="Fifty-Fifty",
-        malayalam_name="ഫിഫ്റ്റി-ഫിഫ്റ്റി",
+        code="DL",
+        name="Dhanalekshmi",
+        malayalam_name="ധനലക്ഷ്മി",
         draw_day="Wednesday",
-        series_prefix="F",
+        series_prefix="D",
         first_prize_amount=10000000,
         ticket_price=50
     ),
@@ -41,17 +41,17 @@ LOTTERY_TYPES: List[LotteryTypeInfo] = [
         malayalam_name="കാരുണ്യ പ്ലസ്",
         draw_day="Thursday",
         series_prefix="K",
-        first_prize_amount=8000000,
-        ticket_price=40
+        first_prize_amount=10000000,
+        ticket_price=50
     ),
     LotteryTypeInfo(
-        code="NR",
-        name="Nirmal",
-        malayalam_name="നിർമ്മൽ",
+        code="SK",
+        name="Suvarna Keralam",
+        malayalam_name="സുവർണ്ണ കേരളം",
         draw_day="Friday",
-        series_prefix="N",
-        first_prize_amount=7000000,
-        ticket_price=40
+        series_prefix="S",
+        first_prize_amount=10000000,
+        ticket_price=50
     ),
     LotteryTypeInfo(
         code="KR",
@@ -59,8 +59,17 @@ LOTTERY_TYPES: List[LotteryTypeInfo] = [
         malayalam_name="കാരുണ്യ",
         draw_day="Saturday",
         series_prefix="K",
-        first_prize_amount=8000000,
-        ticket_price=40
+        first_prize_amount=10000000,
+        ticket_price=50
+    ),
+    LotteryTypeInfo(
+        code="SM",
+        name="Samrudhi",
+        malayalam_name="സമൃദ്ധി",
+        draw_day="Sunday",
+        series_prefix="M",
+        first_prize_amount=10000000,
+        ticket_price=50
     ),
     LotteryTypeInfo(
         code="BR",
@@ -72,6 +81,18 @@ LOTTERY_TYPES: List[LotteryTypeInfo] = [
         ticket_price=500
     ),
 ]
+
+
+def get_malayalam_name(lottery_name: str, draw_id: str = "") -> str:
+    """Resolves the Malayalam title for a lottery using its code prefix or English name."""
+    prefix = draw_id.split("-")[0].strip().upper() if "-" in draw_id else ""
+    norm_name = lottery_name.strip().lower().replace("-", " ")
+    for lt in LOTTERY_TYPES:
+        if prefix and lt.code.upper() == prefix:
+            return lt.malayalam_name
+        if lt.name.lower().replace("-", " ") == norm_name:
+            return lt.malayalam_name
+    return ""
 
 
 def init_storage():
@@ -156,8 +177,8 @@ def seed_default_draws():
                     numbers=["04", "15", "29", "33", "48", "52", "67", "71", "86", "95"]
                 ),
             ],
-            source_url="http://statelottery.kerala.gov.in",
-            pdf_url="http://statelottery.kerala.gov.in/docs/result_w780.pdf"
+            source_url="https://statelottery.kerala.gov.in",
+            pdf_url="https://statelottery.kerala.gov.in/docs/result_w780.pdf"
         ),
         DrawDetail(
             draw_id="SS-430",
@@ -511,15 +532,17 @@ def get_all_draws() -> List[DrawDetail]:
     try:
         with open(DRAWS_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-            return [DrawDetail(**d) for d in data]
+            draws = [DrawDetail(**d) for d in data]
+            return sorted(draws, key=lambda d: d.draw_date, reverse=True)
     except Exception as e:
         print(f"Error reading draws: {e}")
         return []
 
 
 def save_all_draws(draws: List[DrawDetail]):
+    ordered = sorted(draws, key=lambda d: d.draw_date, reverse=True)
     with open(DRAWS_FILE, "w", encoding="utf-8") as f:
-        json.dump([d.model_dump() for d in draws], f, indent=2, ensure_ascii=False)
+        json.dump([d.model_dump() for d in ordered], f, indent=2, ensure_ascii=False)
 
 
 def get_draw_by_id(draw_id: str) -> Optional[DrawDetail]:
@@ -535,15 +558,15 @@ def get_latest_draw() -> Optional[DrawDetail]:
     draws = get_all_draws()
     if not draws:
         return None
-    # Sort by draw_date descending
-    return sorted(draws, key=lambda d: d.draw_date, reverse=True)[0]
+    return draws[0]
 
 
 def save_or_update_draw(new_draw: DrawDetail):
     draws = get_all_draws()
+    clean_id = new_draw.draw_id.strip().upper().replace(" ", "")
     found = False
     for i, d in enumerate(draws):
-        if d.draw_id == new_draw.draw_id:
+        if d.draw_id.strip().upper().replace(" ", "") == clean_id:
             draws[i] = new_draw
             found = True
             break

@@ -1,12 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { DrawDetail, LotteryTypeInfo } from './types';
-import { fetchDraws, fetchLotteries, fetchLatestDraw } from './api';
+import {
+  fetchDrawsWithMeta,
+  fetchLotteries,
+  fetchLatestDraw,
+  syncResultsAPI,
+} from './api';
 import { Navbar } from './components/Navbar';
 import { TicketChecker } from './components/TicketChecker';
 import { ResultsExplorer } from './components/ResultsExplorer';
 import { ScheduleViewer } from './components/ScheduleViewer';
 import { ClaimGuide } from './components/ClaimGuide';
-import { ShieldCheck, Info } from 'lucide-react';
+import { ShieldCheck, Info, RefreshCw, AlertTriangle, WifiOff } from 'lucide-react';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'checker' | 'results' | 'schedule' | 'guide'>('checker');
@@ -15,30 +20,72 @@ export function App() {
   const [lotteries, setLotteries] = useState<LotteryTypeInfo[]>([]);
   const [latestDraw, setLatestDraw] = useState<DrawDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isOfflineData, setIsOfflineData] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const loadInitialData = useCallback(async () => {
+    try {
+      const [drawsMeta, lList, lDraw] = await Promise.all([
+        fetchDrawsWithMeta(),
+        fetchLotteries(),
+        fetchLatestDraw(),
+      ]);
+      setDraws(drawsMeta.data);
+      setIsOfflineData(!drawsMeta.fromBackend);
+      setLotteries(lList);
+      setLatestDraw(lDraw || drawsMeta.data[0] || null);
+    } catch (err) {
+      console.error('Error loading initial data:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function loadInitialData() {
-      try {
-        const [dList, lList, lDraw] = await Promise.all([
-          fetchDraws(),
-          fetchLotteries(),
-          fetchLatestDraw(),
-        ]);
-        setDraws(dList);
-        setLotteries(lList);
-        setLatestDraw(lDraw);
-      } catch (err) {
-        console.error('Error loading initial data:', err);
-      } finally {
-        setIsLoading(false);
-      }
-    }
     loadInitialData();
-  }, []);
+  }, [loadInitialData]);
+
+  const handleSyncLatest = async () => {
+    setIsSyncing(true);
+    setSyncNotice(null);
+    try {
+      const res = await syncResultsAPI();
+      await loadInitialData();
+      if (res.new_draws_added > 0) {
+        setSyncNotice({
+          type: 'success',
+          text:
+            lang === 'en'
+              ? `Synced ${res.new_draws_added} new draw(s): ${res.updated_draw_ids.join(', ')}`
+              : `${res.new_draws_added} പുതിയ നറുക്കെടുപ്പ് ഫലങ്ങൾ ചേർത്തു.`,
+        });
+      } else if (res.errors && res.errors.length > 0) {
+        setSyncNotice({
+          type: 'error',
+          text: `${res.latest_portal_draw ? `Portal latest: ${res.latest_portal_draw}. ` : ''}${res.errors[0]}`,
+        });
+      } else {
+        setSyncNotice({
+          type: 'success',
+          text:
+            lang === 'en'
+              ? `Up to date (${res.latest_portal_draw || 'latest draws loaded'}).`
+              : 'ഏറ്റവും പുതിയ ഫലങ്ങൾ നിലവിലുണ്ട്.',
+        });
+      }
+    } catch (err: any) {
+      setSyncNotice({
+        type: 'error',
+        text: err.message || 'Unable to sync latest results.',
+      });
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#0e1015] text-slate-100 flex flex-col font-sans">
-      
       {/* Top Navigation */}
       <Navbar
         activeTab={activeTab}
@@ -48,7 +95,59 @@ export function App() {
       />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+        {!isLoading && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#14171e] border border-orange-500/25 text-xs">
+            <div className="flex items-center gap-2 text-slate-300">
+              {isOfflineData ? (
+                <>
+                  <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>
+                    {lang === 'en'
+                      ? 'Offline / Static Snapshot Mode — start the local backend to sync live draws.'
+                      : 'ഓഫ്‌ലൈൻ മോഡ് — പുതിയ ഫലങ്ങൾക്കായി ബാക്ക്എൻഡ് സെർവർ പ്രവർത്തിപ്പിക്കുക.'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                  <span>
+                    {lang === 'en'
+                      ? `Live Backend Connected (${draws.length} draws loaded, latest: ${latestDraw?.draw_date || 'N/A'})`
+                      : `ലൈവ് സെർവർ ബന്ധിപ്പിച്ചു (${draws.length} ഫലങ്ങൾ)`}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <button
+              onClick={handleSyncLatest}
+              disabled={isSyncing || isOfflineData}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1e222c] hover:bg-[#262c38] disabled:opacity-50 border border-orange-500/40 text-orange-400 font-bold transition-colors cursor-pointer self-start sm:self-center"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>
+                {isSyncing
+                  ? (lang === 'en' ? 'Syncing...' : 'സിങ്ക് ചെയ്യുന്നു...')
+                  : (lang === 'en' ? 'Sync Latest Results' : 'പുതിയ ഫലങ്ങൾ എടുക്കുക')}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {syncNotice && (
+          <div
+            className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-start gap-2 ${
+              syncNotice.type === 'error'
+                ? 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+                : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{syncNotice.text}</span>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-24 gap-4">
             <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
@@ -117,7 +216,6 @@ export function App() {
           </div>
         </div>
       </footer>
-
     </div>
   );
 }

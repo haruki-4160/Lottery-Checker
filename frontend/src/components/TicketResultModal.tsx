@@ -233,7 +233,13 @@ export const TicketResultModal: React.FC<TicketResultModalProps> = ({
                       {lang === 'en' ? 'Kerala Govt Gazette PDF' : 'ഔദ്യോഗിക സർക്കാർ ഗസറ്റ് രേഖ'}
                     </span>
                     <span className="text-[10px] text-slate-400">
-                      result.keralalotteries.com
+                      {(() => {
+                        try {
+                          return new URL(result.pdf_url!).hostname;
+                        } catch {
+                          return 'statelottery.kerala.gov.in';
+                        }
+                      })()}
                     </span>
                   </div>
                 </div>

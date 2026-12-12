@@ -28,12 +28,21 @@ This launches:
 
 #### Backend (FastAPI):
 ```bash
-# Activate virtual environment
+# Create & activate virtual environment (first time)
+python -m venv venv
 .\venv\Scripts\activate
+pip install -r requirements.txt
 
 # Run FastAPI server
 python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
+
+#### Syncing Latest Official Draws:
+Use the **Sync Latest Results** button in the web UI (when running the FastAPI backend) or run:
+```bash
+.\venv\Scripts\python.exe -m backend.sync_real_data
+```
+If the government PDF host (`result.keralalotteries.com`) has an expired TLS certificate, you can opt in explicitly with `KERALA_LOTTERY_INSECURE_PDF_SSL=1` or `--insecure-pdf-ssl`.
 
 #### Frontend (React + Vite + Tailwind CSS):
 ```bash

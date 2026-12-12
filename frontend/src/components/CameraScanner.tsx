@@ -20,7 +20,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({
   const [isProcessingOcr, setIsProcessingOcr] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
-  const [detectedPreview, setDetectedPreview] = useState<{ series?: string; number?: string } | null>(null);
+  const [detectedPreview, setDetectedPreview] = useState<{ series?: string; number?: string; drawCode?: string } | null>(null);
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
 
   // Initialize camera list
@@ -119,7 +119,6 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({
     const match = clean.match(/\b([A-Z]{2})\s*[-:]?\s*([0-9]{6})\b/);
     if (match) {
       setDetectedPreview({ series: match[1], number: match[2] });
-      onTicketDetected({ series: match[1], number: match[2] });
     }
   };
 
@@ -143,11 +142,11 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({
       });
 
       if (extracted.series && extracted.number) {
-        setDetectedPreview({ series: extracted.series, number: extracted.number });
-        onTicketDetected(extracted);
+        setDetectedPreview({ series: extracted.series, number: extracted.number, drawCode: extracted.drawCode });
+        setErrorMsg('');
       } else if (extracted.number) {
-        setDetectedPreview({ series: extracted.series || 'WA', number: extracted.number });
-        onTicketDetected({ series: extracted.series || 'WA', number: extracted.number });
+        setDetectedPreview({ series: undefined, number: extracted.number, drawCode: extracted.drawCode });
+        setErrorMsg('');
       } else {
         setErrorMsg(
           lang === 'en'
@@ -259,7 +258,7 @@ export const CameraScanner: React.FC<CameraScannerProps> = ({
               </span>
             </div>
             <button
-              onClick={onClose}
+              onClick={() => onTicketDetected(detectedPreview)}
               className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black transition-colors cursor-pointer"
             >
               {lang === 'en' ? 'Apply' : 'ഉപയോഗിക്കുക'}

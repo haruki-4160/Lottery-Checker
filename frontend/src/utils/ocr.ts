@@ -56,39 +56,51 @@ export function preprocessImageForOcr(
   return canvas.toDataURL('image/png');
 }
 
+const COMMON_NON_SERIES_WORDS = new Set([
+  'NO', 'RS', 'OF', 'TO', 'IN', 'ON', 'AT', 'BY', 'PM', 'AM', 'ID', 'SL', 'OR', 'IS', 'IT', 'AS', 'ST', 'ND', 'RD', 'TH',
+]);
+
 /**
  * Parses raw OCR text to detect Kerala ticket series, 6-digit number, and draw code.
  */
 export function parseTicketText(text: string): { series?: string; number?: string; drawCode?: string } {
   const clean = text.toUpperCase();
 
-  // Draw code detection: e.g. W-780, SS-430, FF-105, KN-520, NR-380, KR-655, BR-99
-  const drawMatch = clean.match(/\b(W|SS|FF|KN|NR|KR|BR|TH)[- ]*([0-9]{2,4})\b/);
+  // Draw code detection: e.g. BT-83, SM-84, SK-81, DL-81, SS-549, KN-653, KR-778, BR-99, W-780
+  const drawMatch = clean.match(/\b(BT|SM|SK|DL|SS|KN|KR|FF|NR|BR|TH|W)[- ]*([0-9]{2,4})\b/);
   const drawCode = drawMatch ? `${drawMatch[1]}-${drawMatch[2]}` : undefined;
 
-  // Standard Kerala ticket: 2 letters followed by 6 digits (e.g. WN 745821, WA 123456, SK 829143)
-  // Kerala series uses A-Z except 'I' (WA, WB, WC, WD, WE, WF, WG, WH, WJ, WK, WL, WM, etc.)
+  // Standard Kerala ticket: 2 letters followed by 6 digits (e.g. MG 555248, SK 829143)
   const fullTicketMatch = clean.match(/\b([A-Z]{2})\s*[-:]?\s*([0-9]{6})\b/);
   if (fullTicketMatch) {
     return {
       series: fullTicketMatch[1],
       number: fullTicketMatch[2],
-      drawCode
+      drawCode,
     };
   }
 
-  // Backup: find any 2-letter word followed shortly by 6 consecutive digits
-  const backupSeriesMatch = clean.match(/\b([A-Z]{2})\b/);
+  // Backup: find a 2-letter code that is not a common English/receipt token
+  const twoLetterMatches = Array.from(clean.matchAll(/\b([A-Z]{2})\b/g))
+    .map((m) => m[1])
+    .filter((tok) => !COMMON_NON_SERIES_WORDS.has(tok));
   const backupNumberMatch = clean.match(/\b([0-9]{6})\b/);
 
   return {
-    series: backupSeriesMatch ? backupSeriesMatch[1] : undefined,
+    series: twoLetterMatches[0],
     number: backupNumberMatch ? backupNumberMatch[1] : undefined,
-    drawCode
+    drawCode,
   };
 }
 
 let workerInstance: any = null;
+
+export async function terminateOcrWorker(): Promise<void> {
+  if (workerInstance) {
+    await workerInstance.terminate();
+    workerInstance = null;
+  }
+}
 
 export async function recognizeTicketImage(
   imageSource: string | HTMLCanvasElement | HTMLImageElement,
